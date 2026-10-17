@@ -473,34 +473,34 @@ $("forget").addEventListener("click",()=>{
     loadExample();setStatus(cloudOk?"Your drives have been cleared from this page.":"Removed from this device, but some couldn't be removed from your account. Try again.",!cloudOk);})();});
 
 // ---------------- OpenStreetMap lookup (opt-in, per drive) ----------------
-const OVERPASS=["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter"];
+const OVERPASS=["https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter","https://overpass.kumi.systems/api/interpreter"];
 const HW="^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$";
 const osmSeen=new Set();
 function parseMaxspeed(v){if(!v)return null;v=String(v).trim().toLowerCase();
   if(["gb:nsl_single","uk:nsl_single","national"].includes(v))return 60;
   if(["gb:nsl_dual","uk:nsl_dual","gb:motorway","uk:motorway"].includes(v))return 70;
   let m=/^(\d+)\s*mph$/.exec(v);if(m)return +m[1];m=/^(\d+)$/.exec(v);if(m)return Math.round(+m[1]/1.609344/5)*5;return null;}
-function corridor(pts){let step=50,line;
-  for(;;){line=[];let last=null;for(const p of pts){if(!last||hav(last[1],last[2],p[1],p[2])>=step){line.push(p);last=p;}}line.push(pts[pts.length-1]);if(line.length<=350)break;step*=1.5;}
+function corridor(pts){let step=100,line;
+  for(;;){line=[];let last=null;for(const p of pts){if(!last||hav(last[1],last[2],p[1],p[2])>=step){line.push(p);last=p;}}line.push(pts[pts.length-1]);if(line.length<=150)break;step*=1.5;}
   return line.map(p=>p[1].toFixed(5)+","+p[2].toFixed(5)).join(",");}
 async function lookupOsm(trip){
-  const c=corridor(trip.pts);const sel=`way["highway"~"${HW}"]`;
-  const q=`[out:json][timeout:60];(${sel}["maxspeed"](around:25,${c});${sel}["maxspeed:forward"](around:25,${c});${sel}["maxspeed:backward"](around:25,${c}););out tags geom;`;
-  let lastErr=null;
+  const c=corridor(trip.pts);
+  const q=`[out:json][timeout:50];way["highway"~"${HW}"][~"^maxspeed(:forward|:backward)?$"~"."](around:25,${c});out tags geom;`;
+  let lastErr=null;const errs=[];
   for(const url of OVERPASS){
-    try{const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),70000);
+    try{const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),60000);
       const r=await fetch(url,{method:"POST",body:new URLSearchParams({data:q}),signal:ctl.signal});clearTimeout(to);
-      if(r.status===429||r.status>=500){lastErr=new Error("busy");continue;}
-      if(!r.ok){lastErr=new Error("HTTP "+r.status);continue;}
+      if(!r.ok){const t=(await r.text().catch(()=>"")).replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim().slice(0,140);errs.push(`${new URL(url).host}: HTTP ${r.status}${t?" ("+t+")":""}`);continue;}
       const d=await r.json();let added=0;
       for(const el of d.elements||[]){if(el.type!=="way"||!el.geometry||osmSeen.has(el.id))continue;const tg=el.tags||{};
         const lim=parseMaxspeed(tg.maxspeed),fwd=parseMaxspeed(tg["maxspeed:forward"]),bwd=parseMaxspeed(tg["maxspeed:backward"]);if(!lim&&!fwd&&!bwd)continue;
         osmSeen.add(el.id);added++;
         OSM_ROADS.push({name:tg.name||tg.ref||"Unnamed road",ref:tg.name&&tg.ref?tg.ref:"",limit:lim||fwd||bwd,fwd,bwd,kind:"osm",source:"OpenStreetMap",osm:el.id,geom:el.geometry.map(g=>[g.lat,g.lon])});}
+      if(!(d.elements||[]).length&&d.remark){errs.push(`${new URL(url).host}: ${String(d.remark).slice(0,140)}`);continue;}
       return added;
-    }catch(e){lastErr=e;}
+    }catch(e){errs.push(`${new URL(url).host}: ${e&&e.name==="AbortError"?"timed out":(e&&e.message)||"network error"}`);}
   }
-  throw lastErr||new Error("failed");
+  const err=new Error("failed");err.detail=errs.join("; ");throw err;
 }
 $("osmBtn").addEventListener("click",async()=>{
   if(!cur||isExample)return;const b=$("osmBtn"),note=$("osmNote");b.disabled=true;b.textContent="Looking up…";
@@ -508,7 +508,7 @@ $("osmBtn").addEventListener("click",async()=>{
     const gain=Math.round((cur.known-before)*100);
     note.textContent=added?`Added ${added} road${added>1?"s":""} from OpenStreetMap.${gain>0?` The limit is now known for ${gain}% more of this drive.`:""} Other drives on the same roads use them too.`:
       "OpenStreetMap has no speed limits recorded for the remaining roads on this drive. You can set them on the chart below.";}
-  catch(e){note.textContent="The OpenStreetMap service didn't answer. It's sometimes busy, so try again in a minute.";}
+  catch(e){note.textContent="The OpenStreetMap service didn't answer. It's sometimes busy, so try again in a minute."+(e&&e.detail?` (Details: ${e.detail})`:"");}
   b.disabled=false;b.textContent="Look up limits online";});
 
 // ---------------- example drive ----------------
