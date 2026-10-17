@@ -1,0 +1,8 @@
+# Never commit personal Waze exports or derived drive data
+*.zip
+*.csv
+*.gpx
+.limitlog-cache/
+site/
+__pycache__/
+.DS_Store
