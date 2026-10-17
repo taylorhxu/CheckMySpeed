@@ -162,12 +162,12 @@ details ul,details ol{padding-left:1.2em;margin:.5em 0 0}
         <input id="pw" type="password" autocomplete="off" placeholder="From Waze's email">
         <div class="row">
           <button class="btn primary" id="go" type="button" disabled>Check my drives</button>
-          <button class="btn" id="forget" type="button" hidden>Forget my drives</button>
+          <button class="btn" id="forget" type="button" hidden>Clear my drives</button>
         </div>
         <p class="status" id="status" role="status"></p>
       </div>
     </div>
-    <p class="privacy" id="privacy">Your file is opened in this browser only. Your drives are kept on this device until you choose Forget my drives.</p>
+    <p class="privacy" id="privacy">Your file is opened in this browser only and nothing is saved. Your drives disappear when you close this tab, so drop the zip in again next time.</p>
   </section>
 
   <aside class="panel">
@@ -266,7 +266,7 @@ details ul,details ol{padding-left:1.2em;margin:.5em 0 0}
         <ul>
           <li>Waze stores your position every 5 to 10 seconds, with no speed. Speeds here are worked out from those points over at least 8 seconds, so short peaks can be a few mph higher than shown. Your car's own top speed is usually a little higher.</li>
           <li>Waze records times in UTC. They're shown here in UK time.</li>
-          <li>Limits marked "Checked" come from the legal speed limit order. "Assumed" limits follow local rules, such as Camden's 20 mph on borough roads. Limits you set apply to that spot on all your drives.</li>
+          <li>Limits marked "Checked" come from the legal speed limit order. "Assumed" limits follow local rules, such as Camden's 20 mph on borough roads. Limits you set apply to that spot on all the drives you have open, until you close the tab.</li>
           <li>This is a rough check for peace of mind, not evidence. The signs on the road are what count.</li>
         </ul>
       </details>
@@ -318,7 +318,7 @@ function nearestRoad(lat,lon,head){
 }
 
 // ---------------- user-set limits (per location, this device) ----------------
-let marks=store.get("limitlog.marks",{});
+let marks={};
 const cellKey=(lat,lon)=>Math.floor(lat*2000)+","+Math.floor(lon*1250);
 function markAt(lat,lon){const k=cellKey(lat,lon);if(marks[k])return marks[k];
   const a=Math.floor(lat*2000),b=Math.floor(lon*1250);const n=[marks[(a+1)+","+b],marks[(a-1)+","+b],marks[a+","+(b+1)],marks[a+","+(b-1)]].filter(Boolean);
@@ -385,9 +385,9 @@ function rebuild(keepId){trips=raws.map(analyse).sort((a,b)=>b.pts[0][0]-a.pts[0
   if(want){const k=dateKey(want.pts[0][0]);if(!keepId||!selDate)selDate=k;viewMonth=k.slice(0,7);openTrip(want.id,true);}else renderTrips();}
 const packPts=pts=>{const a=[];for(const p of pts)a.push(Math.round(p[0]/1000),+p[1].toFixed(6),+p[2].toFixed(6));return a;};
 const unpackPts=a=>{const o=[];for(let i=0;i+2<a.length;i+=3)o.push([a[i]*1000,a[i+1],a[i+2]]);return o;};
-function persistLocal(){if(isExample)return true;
+function persistLocal(){return true;
   return store.set("limitlog.drives",raws.map(r=>({id:r.id,from:r.from,to:r.to,hidden:!!r.hidden,p:packPts(r.pts)})));}
-function loadSaved(){const s=store.get("limitlog.drives",null);if(!s||!s.length)return false;
+function loadSaved(){return false;const s=store.get("limitlog.drives",null);if(!s||!s.length)return false;
   raws=s.map(r=>({id:r.id,from:r.from,to:r.to,hidden:!!r.hidden,pts:Array.isArray(r.p[0])?r.p.map(p=>[p[0]*1000,p[1],p[2]]):unpackPts(r.p)}));isExample=false;$("forget").hidden=false;return true;}
 // Private per-person storage in the artifact database (only this viewer can read it).
 async function initCloud(){
@@ -413,9 +413,9 @@ async function cloudSync(){
 }
 function cloudFail(e){cloud=null;setPrivacy();setStatus("Your drives couldn't be saved to your account, so they're kept on this device only.",true);}
 function setPrivacy(){$("privacy").textContent=cloud?"Your file is opened in this browser. Your drives are saved privately to your Claude account, so they're on all your devices. Nobody else who opens this page can see them.":
-  "Your file is opened in this browser only. Your drives are kept on this device until you choose Forget my drives.";}
+  "Your file is opened in this browser only and nothing is saved. Your drives disappear when you close this tab, so drop the zip in again next time.";}
 async function saveHidden(r){persistLocal();if(cloud){try{await cloudDoc(r.id).update({hidden:!!r.hidden});}catch(e){try{await cloudPut(r);}catch(e2){cloudFail(e2);}}}}
-async function saveMarks(){store.set("limitlog.marks",marks);if(cloud){try{await cloud.col.doc("prefs").set({kind:"prefs",marks});}catch(e){cloudFail(e);}}}
+async function saveMarks(){if(cloud){try{await cloud.col.doc("prefs").set({kind:"prefs",marks});}catch(e){cloudFail(e);}}}
 
 // ---------------- import ----------------
 let pending=null;
@@ -458,12 +458,12 @@ $("go").addEventListener("click",async()=>{
   }catch(err){setStatus(err.message||"Something went wrong reading that file.",true);$("go").disabled=false;}
 });
 $("forget").addEventListener("click",()=>{
-  const b=$("forget");if(b.dataset.armed!=="1"){b.dataset.armed="1";b.textContent="Tap again to forget";setTimeout(()=>{b.dataset.armed="";b.textContent="Forget my drives";},4000);return;}
-  b.dataset.armed="";b.textContent="Forget my drives";b.disabled=true;
+  const b=$("forget");if(b.dataset.armed!=="1"){b.dataset.armed="1";b.textContent="Tap again to clear";setTimeout(()=>{b.dataset.armed="";b.textContent="Clear my drives";},4000);return;}
+  b.dataset.armed="";b.textContent="Clear my drives";b.disabled=true;
   (async()=>{let cloudOk=true;
     if(cloud){try{for(const r of raws)await cloudDoc(r.id).delete();await cloud.col.doc("prefs").delete();}catch(e){cloudOk=false;}}
     store.del("limitlog.drives");store.del("limitlog.marks");store.del("limitlog.last");marks={};b.hidden=true;b.disabled=false;selDate=null;
-    loadExample();setStatus(cloudOk?"Your drives and limits have been removed.":"Removed from this device, but some couldn't be removed from your account. Try again.",!cloudOk);})();});
+    loadExample();setStatus(cloudOk?"Your drives have been cleared from this page.":"Removed from this device, but some couldn't be removed from your account. Try again.",!cloudOk);})();});
 
 // ---------------- example drive ----------------
 function loadExample(){
@@ -533,7 +533,7 @@ $("hideBtn").addEventListener("click",()=>{if(!cur||isExample)return;const r=raw
   const t=trips.find(x=>x.id===r.id);if(t)t.hidden=r.hidden;saveHidden(r);renderTrips();renderSummary();});
 function openTrip(id,keepView){const t=trips.find(x=>x.id===id);if(!t)return;const same=cur&&cur.id===id;cur=t;if(!same){selected=null;selA=null;hoverIdx=null;}
   const k=dateKey(t.pts[0][0]);viewMonth=k.slice(0,7);if(selDate&&selDate!==k)selDate=k;
-  store.set("limitlog.last",id);renderTrips();renderSummary();setupMap(!(same&&keepView));drawChart();renderControls();}
+  renderTrips();renderSummary();setupMap(!(same&&keepView));drawChart();renderControls();}
 function renderSummary(){
   const t=cur,P=t.P;
   $("tripTitle").textContent=isExample?"Example drive on Hendon Way and the North Circular":`${day(P[0].t)}, ${hm(P[0].t)}–${hm(P[P.length-1].t)} · ${t.from||"Start"} → ${t.to||"End"}`;
@@ -679,10 +679,10 @@ try{matchMedia("(prefers-color-scheme: dark)").addEventListener("change",redraw)
 new MutationObserver(redraw).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(redraw);
 (async()=>{
+  ["limitlog.drives","limitlog.marks","limitlog.last","limitlog.trip","limitlog.default","limitlog.cells"].forEach(k=>store.del(k));
   try{const r=await fetch("limits/roads.json");if(r.ok){ROADS=(await r.json()).roads||[];}}catch(e){}
   indexRoads();
   if(loadSaved())rebuild(store.get("limitlog.last",null));else{loadExample();}
-  await initCloud();
   if(cloud){const before=raws.length,wasEx=isExample;await cloudSync();if(!isExample&&(wasEx||raws.length!==before))rebuild(store.get("limitlog.last",null));else{renderTrips();if(cur)renderSummary();}}
 })();
 })();
