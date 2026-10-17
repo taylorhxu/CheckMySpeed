@@ -17,6 +17,7 @@ Drop in the data export Waze emails you, type its password, and Check My Speed s
 On a drive, you can:
 
 - **Set a limit** on any stretch where it isn't known: tap the chart where the stretch starts and ends, then pick the limit. That limit then applies to the same spot on every drive you have open, until you close the tab.
+- **Look up limits online** for any drive with roads whose limit isn't known. This is opt-in and runs one drive at a time. It sends that drive's route outline (positions only, with no times or speeds) to OpenStreetMap's [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) and uses the `maxspeed` tags it returns. The results last until you close the tab, and apply to every open drive on the same roads.
 - **Hide trips that weren't you driving**, such as bus rides or taxis Waze also recorded, with **Not me driving**.
 
 ## Thresholds
@@ -36,7 +37,7 @@ These follow National Police Chiefs' Council guidance, which the Met applies to 
 
 - Waze stores a position every 5–10 seconds and no speed. Speeds are worked out from those points over at least 8 seconds, so brief peaks can read 3–6 mph lower than your car's own figure.
 - Waze timestamps are UTC. Check My Speed shows them in UK time.
-- Speed limits come from `limits/roads.json`. Each road is marked **Checked** (taken from the legal speed limit order), **OpenStreetMap**, or **Assumed** (a local rule, or no order found). Roads not in the file show as "Limit not known".
+- Speed limits come from `limits/roads.json`. Each road is marked **Checked** (taken from the legal speed limit order), **OpenStreetMap**, or **Assumed** (a local rule, or no order found). Roads not in the file show as "Limit not known" until you look them up online or set them yourself. When sources overlap, a limit you set wins, then a legal order, then OpenStreetMap, then an assumed limit.
 - This is a rough check for peace of mind, not evidence. The signs on the road are what count.
 
 ## Deploy your own copy
@@ -84,7 +85,8 @@ Then open http://localhost:8000. Opening `index.html` directly from disk won't l
 ## Privacy
 
 - Never commit your Waze export. The `.gitignore` excludes `*.zip` and `*.csv` to help with that.
-- The site makes no network requests with your data. It loads only the zip.js library (jsDelivr), Google Fonts, and `limits/roads.json`.
+- By default the site makes no network requests with your data. It loads only the zip.js library (jsDelivr), Google Fonts, and `limits/roads.json`.
+- The one exception is **Look up limits online**, and only when you press it. It sends that drive's route outline to `overpass-api.de` (or the `overpass.kumi.systems` mirror if the first is busy). No times, speeds or Waze account details are sent.
 
 ## Credits
 
