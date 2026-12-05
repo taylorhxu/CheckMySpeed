@@ -22,6 +22,7 @@ import math
 import os
 import re
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -35,7 +36,7 @@ OVERPASS = [
     "https://overpass.kumi.systems/api/interpreter",
 ]
 
-QUERY = """[out:json][timeout:600];
+QUERY = """[out:json][timeout:300];
 area["ISO3166-1"="GB"][admin_level=2]->.uk;
 (
   node["highway"="speed_camera"](area.uk);
@@ -78,12 +79,21 @@ def fetch_osm():
             body = urllib.parse.urlencode({"data": QUERY}).encode()
             req = urllib.request.Request(url, data=body, headers={
                 "User-Agent": "CheckMySpeed camera build (github.com/taylorhxu/checkmyspeed)"})
-            with urllib.request.urlopen(req, timeout=700) as r:
-                data = json.load(r)
+            with urllib.request.urlopen(req, timeout=400) as r:
+                raw = r.read()
+            try:
+                data = json.loads(raw)
+            except ValueError:
+                text = re.sub(r"<[^>]+>", " ", raw.decode("utf-8", "replace"))
+                errors.append(f"{url}: not JSON: {' '.join(text.split())[:300]}")
+                continue
             if not data.get("elements") and data.get("remark"):
                 errors.append(f"{url}: {data['remark'][:200]}")
                 continue
             return data
+        except urllib.error.HTTPError as e:
+            text = re.sub(r"<[^>]+>", " ", e.read().decode("utf-8", "replace"))
+            errors.append(f"{url}: HTTP {e.code}: {' '.join(text.split())[:300]}")
         except Exception as e:  # try the next mirror
             errors.append(f"{url}: {e}")
     raise SystemExit("Every Overpass server failed:\n  " + "\n  ".join(errors))
