@@ -166,15 +166,19 @@ def main():
     # A TfL site within 60 m of OpenStreetMap cameras names them (OpenStreetMap positions are
     # usually more exact). A TfL site with no OpenStreetMap camera nearby is kept as it is.
     out = []
-    named = {}
+    named = {}  # OpenStreetMap camera index -> (distance, TfL label); the nearest TfL site wins
     for c in tfl:
         label = c["name"] + (f" ({c['dir']})" if c.get("dir") else "")
-        near = [i for i, o in enumerate(osm) if hav(c["lat"], c["lon"], o["lat"], o["lon"]) < 60]
-        if near:
-            for i in near:
-                named.setdefault(i, label)
-        else:
+        found = False
+        for i, o in enumerate(osm):
+            d = hav(c["lat"], c["lon"], o["lat"], o["lon"])
+            if d < 60:
+                found = True
+                if i not in named or d < named[i][0]:
+                    named[i] = (d, label)
+        if not found:
             out.append([round(c["lat"], 6), round(c["lon"], 6), "a" if c["type"] == "average" else "f", 0, label, "tfl"])
+    named = {i: v[1] for i, v in named.items()}
     for i, o in enumerate(osm):
         out.append([round(o["lat"], 6), round(o["lon"], 6), "a" if o["type"] == "average" else "f",
                     o["limit"], named.get(i) or o["name"], "both" if i in named else "osm"])
