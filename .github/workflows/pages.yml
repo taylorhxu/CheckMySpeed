@@ -25,6 +25,8 @@ jobs:
       - uses: actions/configure-pages@v5
       - name: Check limits file is valid JSON
         run: python3 -c "import json; d=json.load(open('limits/roads.json')); print(len(d['roads']), 'roads')"
+      - name: Check cameras file is valid JSON
+        run: python3 -c "import json; d=json.load(open('cameras/cameras.json')); print(len(d['cameras']), 'cameras')"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .

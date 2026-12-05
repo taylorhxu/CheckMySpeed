@@ -21,7 +21,7 @@ img{max-width:100%}
 :root{
   --bg:#eef1f1; --surface:#ffffff; --fg:#14191c; --muted:#5a666c; --line:#d2d9db;
   --sign:#c8102e; --ok:#23806b; --warn:#b8780f; --bad:#c8102e; --sel:rgba(40,90,140,.14);
-  --trace:#9aa6aa; --map-bg:#e4e8e9; --drop:#f6f8f8;
+  --trace:#9aa6aa; --map-bg:#e4e8e9; --drop:#f6f8f8; --cam:#f2c200;
   --l20:#9ec5f0; --l30:#5d9ad8; --l40:#3271b4; --l50:#1d4f88; --l60:#13365f; --l70:#0b2140;
   --f-display:"Barlow Semi Condensed","Arial Narrow",system-ui,sans-serif;
   --f-body:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -102,6 +102,10 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .sw{width:18px;height:4px;border-radius:2px;display:inline-block}
 .band{width:22px;height:8px;border-radius:4px;display:inline-block;opacity:.6}
+.cam{width:16px;height:16px;border-radius:4px;background:var(--cam);border:1.5px solid #111;display:inline-grid;place-items:center;flex:none}
+.cam::after{content:"";width:6px;height:6px;border-radius:50%;background:#111}
+.cam.big{width:30px;height:30px;border-radius:7px;border-width:2px}
+.cam.big::after{width:11px;height:11px}
 canvas#chart{display:block;width:100%;height:210px;cursor:crosshair;touch-action:pan-y}
 .roundels{display:flex;flex-wrap:wrap;gap:8px}
 .roundel-btn{width:44px;height:44px;border-radius:50%;background:#fff;border:6px solid var(--sign);color:#111;font:700 1rem/1 var(--f-display);display:grid;place-items:center;cursor:pointer;padding:0}
@@ -212,6 +216,7 @@ details ul,details ol{padding-left:1.2em;margin:.5em 0 0}
         <span><i class="sw" style="background:var(--warn)"></i>Over limit</span>
         <span><i class="sw" style="background:var(--bad)"></i>At threshold</span>
         <span><i class="sw" style="background:var(--trace)"></i>Limit not known</span>
+        <span><i class="cam"></i>Speed camera (tap for details)</span>
       </div>
       <div class="legend">
         <span class="label">Known road limits</span>
@@ -242,6 +247,12 @@ details ul,details ol{padding-left:1.2em;margin:.5em 0 0}
     </section>
 
     <section class="panel">
+      <h2>Speed cameras on this drive</h2>
+      <div class="list" id="camList"></div>
+      <p class="hint">Fixed and average speed cameras from OpenStreetMap and TfL's camera list. The list isn't complete, and mobile cameras and police vans aren't shown.</p>
+    </section>
+
+    <section class="panel">
       <h2>Roads on this drive</h2>
       <div class="tablewrap"><table>
         <thead><tr><th>Road</th><th>Limit</th><th>Driven</th><th>Your top</th><th>Limit from</th></tr></thead>
@@ -267,6 +278,7 @@ details ul,details ol{padding-left:1.2em;margin:.5em 0 0}
         <ul>
           <li>Waze stores your position every 5 to 10 seconds, with no speed. Speeds here are worked out from those points over at least 8 seconds, so short peaks can be a few mph higher than shown. Your car's own top speed is usually a little higher.</li>
           <li>Waze records times in UTC. They're shown here in UK time.</li>
+          <li>Speed camera locations come from OpenStreetMap and TfL's published camera list, refreshed weekly. A camera counts as passed when your route goes within about 35 m of it, whichever way it faces.</li>
           <li>"Look up limits online" fetches limits from OpenStreetMap for one drive at a time. Only the route outline is sent, and only when you press it.</li>
           <li>Limits marked "Checked" come from the legal speed limit order. "Assumed" limits follow local rules, such as Camden's 20 mph on borough roads. Limits you set apply to that spot on all the drives you have open, until you close the tab.</li>
           <li>This is a rough check for peace of mind, not evidence. The signs on the road are what count.</li>
@@ -320,6 +332,27 @@ function nearestRoad(lat,lon,head){
     if(d<bd){bd=d;best=ri;bsb=sb;}}
   return best==null?null:{ri:best,sb:bsb};
 }
+
+// ---------------- speed cameras ----------------
+// Each camera: [lat, lon, type ("f" fixed, "a" average), limit mph (0 unknown), label, source ("osm"/"tfl")]
+let CAMS=[],camGrid=new Map();const CAM_NEAR=35;
+function indexCams(){camGrid=new Map();CAMS.forEach((c,ci)=>{const k=Math.floor(c[1]/CELL)+","+Math.floor(c[0]/CELL);if(!camGrid.has(k))camGrid.set(k,[]);camGrid.get(k).push(ci);});}
+function camPasses(P){
+  const best=new Map();
+  for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i];
+    for(let gx=Math.floor(Math.min(a.lon,b.lon)/CELL)-1;gx<=Math.floor(Math.max(a.lon,b.lon)/CELL)+1;gx++)
+      for(let gy=Math.floor(Math.min(a.lat,b.lat)/CELL)-1;gy<=Math.floor(Math.max(a.lat,b.lat)/CELL)+1;gy++){
+        const list=camGrid.get(gx+","+gy);if(!list)continue;
+        for(const ci of list){const c=CAMS[ci];const ax=a.lon*KX,ay=a.lat*KY,dx=b.lon*KX-ax,dy=b.lat*KY-ay,px=c[1]*KX,py=c[0]*KY;
+          const L2=dx*dx+dy*dy||1e-9;const t=Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/L2));const d=Math.hypot(px-ax-t*dx,py-ay-t*dy);
+          if(d<=CAM_NEAR){const prev=best.get(ci);if(!prev||d<prev.d)best.set(ci,{c:ci,i:t<.5?i-1:i,d});}}}}
+  // a pair of cameras at one site (one each way) counts once
+  const sites=[];for(const p of [...best.values()].sort((x,y)=>x.i-y.i)){const q=sites[sites.length-1];
+    if(q&&p.i-q.i<=3&&hav(CAMS[p.c][0],CAMS[p.c][1],CAMS[q.c][0],CAMS[q.c][1])<100){const g=q.group.concat(p.c);sites[sites.length-1]=p.d<q.d?{...p,group:g}:{...q,group:g};}else sites.push({...p,group:[p.c]});}
+  return sites.map(p=>{const q=P[p.i];const lim=q.lim||CAMS[p.c][3]||null;
+    return {...p,mph:q.mph,lim,st:lim?(q.mph>=thr(lim)?"bad":q.mph>lim+.5?"warn":"ok"):null};});
+}
+const camKind=c=>c[2]==="a"?"Average speed camera":"Speed camera";
 
 // ---------------- user-set limits (per location, this device) ----------------
 let marks={};
@@ -377,7 +410,9 @@ function analyse(raw){
   const stretches=st.map(s=>{let pk=s.a;for(let i=s.a;i<=s.b;i++)if(P[i].mph>P[pk].mph)pk=i;const L=P[pk].lim;
     return {...s,peak:P[pk].mph,limit:L,bad:P[pk].mph>=thr(L),secs:(P[s.b].t-P[s.a].t)/1000,road:P[pk].r!=null?ROADS[P[pk].r].name:(P[pk].src==="you"?"Limit you set":"Unnamed road")};});
   const known=P.filter(q=>q.lim).length/n;
-  return {...raw,P,stretches,miles:cum[n-1]/1609.344,minutes:Math.round((pts[n-1][0]-pts[0][0])/6e4),top:Math.max(...mph),known,
+  const cams=camPasses(P);
+  for(const s of stretches)s.cam=cams.some(p=>p.i>=s.a-1&&p.i<=s.b+1);
+  return {...raw,P,stretches,cams,miles:cum[n-1]/1609.344,minutes:Math.round((pts[n-1][0]-pts[0][0])/6e4),top:Math.max(...mph),known,
     warn:stretches.filter(s=>!s.bad).length,bad:stretches.filter(s=>s.bad).length};
 }
 
@@ -577,7 +612,7 @@ $("wholeMonth").addEventListener("click",()=>{selDate=null;renderTrips();});
 $("toggleHidden").addEventListener("click",()=>{showHidden=!showHidden;renderTrips();});
 $("hideBtn").addEventListener("click",()=>{if(!cur||isExample)return;const r=raws.find(x=>x.id===cur.id);if(!r)return;r.hidden=!r.hidden;cur.hidden=r.hidden;
   const t=trips.find(x=>x.id===r.id);if(t)t.hidden=r.hidden;saveHidden(r);renderTrips();renderSummary();});
-function openTrip(id,keepView){const t=trips.find(x=>x.id===id);if(!t)return;const same=cur&&cur.id===id;cur=t;if(!same){selected=null;selA=null;hoverIdx=null;}
+function openTrip(id,keepView){const t=trips.find(x=>x.id===id);if(!t)return;const same=cur&&cur.id===id;cur=t;if(!same){selected=null;selA=null;hoverIdx=null;hoverCam=null;$("readout").hidden=true;}
   const k=dateKey(t.pts[0][0]);viewMonth=k.slice(0,7);if(selDate&&selDate!==k)selDate=k;
   renderTrips();renderSummary();setupMap(!(same&&keepView));drawChart();renderControls();}
 function renderSummary(){
@@ -591,6 +626,8 @@ function renderSummary(){
   else{col="--trace";txt="No speed limits are known for these roads yet.";}
   if(t.known<.98&&t.known>0)txt+=` The limit isn't known for ${Math.round((1-t.known)*100)}% of this drive. You can set it on the chart below.`;
   if(t.known===0)txt+=" Set limits on the chart below and they'll apply to these roads on every drive.";
+  if(t.cams.length){const nb=t.cams.filter(p=>p.st==="bad").length,nw=t.cams.filter(p=>p.st==="warn").length,nc=t.cams.length;
+    txt+=` You passed ${nc} known speed camera${nc>1?"s":""}`+(nb?`, and were at the threshold at ${nb}.`:nw?`, and were over the limit but under the threshold at ${nw}.`:t.cams.some(p=>p.lim)?", at or under the limit.":".");}
   if(isExample)txt+=" This is a made-up example. Add your Waze data above to see your own drives.";
   if(t.hidden){col="--trace";txt="You marked this as not you driving, so it's left out of your drives. "+txt;}
   $("vDot").style.background=`var(${col})`;$("vText").textContent=txt;
@@ -602,9 +639,23 @@ function renderSummary(){
   t.stretches.forEach(s=>{const b=document.createElement("button");b.type="button";b.className="item";
     const r=document.createElement("span");r.className="roundel";r.textContent=s.limit;
     const mid=document.createElement("span");mid.style.minWidth="0";const l1=document.createElement("span");l1.style.display="block";l1.textContent=s.road;
-    const l2=document.createElement("span");l2.className="hint";l2.style.display="block";l2.innerHTML=`<span class="num">${hms(P[s.a].t)}</span> · peak <span class="num">${s.peak.toFixed(1)}</span> mph · threshold ${thr(s.limit)} · ${Math.max(1,Math.round(s.secs))} s`;
+    const l2=document.createElement("span");l2.className="hint";l2.style.display="block";l2.innerHTML=`<span class="num">${hms(P[s.a].t)}</span> · peak <span class="num">${s.peak.toFixed(1)}</span> mph · threshold ${thr(s.limit)} · ${Math.max(1,Math.round(s.secs))} s${s.cam?" · passes a speed camera":""}`;
     mid.append(l1,l2);const chip=document.createElement("span");chip.className="chip "+(s.bad?"bad":"warn");chip.textContent=s.bad?"At threshold":"Over limit";
     b.append(r,mid,chip);b.addEventListener("click",()=>{selected={a:s.a,b:s.b};fit(s.a,s.b);drawChart();renderControls();$("mapbox").scrollIntoView({behavior:"smooth",block:"center"});});list.append(b);});
+  // cameras passed
+  const cl=$("camList");cl.textContent="";
+  if(!t.cams.length){const p=document.createElement("p");p.className="empty";p.textContent="No known speed cameras on this route.";cl.append(p);}
+  t.cams.forEach(p=>{const c=CAMS[p.c],q=P[p.i];const b=document.createElement("button");b.type="button";b.className="item";
+    const ic=document.createElement("span");ic.className="cam big";
+    const mid=document.createElement("span");mid.style.minWidth="0";const l1=document.createElement("span");l1.style.display="block";
+    l1.textContent=c[4]||(q.r!=null&&q.src!=="you"?`${camKind(c)} on ${ROADS[q.r].name}`:camKind(c));
+    const l2=document.createElement("span");l2.className="hint";l2.style.display="block";
+    l2.innerHTML=`<span class="num">${hms(q.t)}</span> · you passed at <span class="num">${q.mph.toFixed(1)}</span> mph`+(p.lim?` · ${p.lim} limit, threshold ${thr(p.lim)}`:"")+(c[2]==="a"?" · average over the zone":"");
+    mid.append(l1,l2);
+    const chip=document.createElement("span");chip.className="chip "+(p.st||"muted");chip.textContent=p.st==="bad"?"At threshold":p.st==="warn"?"Over limit":p.st==="ok"?"Under limit":"Limit not known";
+    b.append(ic,mid,chip);
+    b.addEventListener("click",()=>{selected=null;fit(Math.max(0,p.i-4),Math.min(P.length-1,p.i+4));setCam(p.c);$("mapbox").scrollIntoView({behavior:"smooth",block:"center"});});
+    cl.append(b);});
   // roads table
   const agg=new Map();for(let i=1;i<P.length;i++){const q=P[i];const name=q.src==="you"?"Limit you set":q.r!=null?ROADS[q.r].name:"Limit not known";
     const k=name+"|"+q.lim;const a=agg.get(k)||{name,ref:q.r!=null&&q.src!=="you"?ROADS[q.r].ref:"",lim:q.lim,src:q.src,source:q.r!=null&&q.src!=="you"?ROADS[q.r].source:"",m:0,top:0,first:i};
@@ -623,8 +674,11 @@ function renderSummary(){
 }
 
 // ---------------- map ----------------
-const box=$("mapbox"),cv=$("map");let view={s:1,x:0,y:0},xy=[],signs=[];const Z=16;
-function setupMap(refit){xy=cur.P.map(q=>mercPx(q.lat,q.lon,Z));signs=limitChanges();if(refit)fit();else drawMap();}
+const box=$("mapbox"),cv=$("map");let view={s:1,x:0,y:0},xy=[],signs=[],visCams=[],hoverCam=null;const Z=16;
+function setupMap(refit){xy=cur.P.map(q=>mercPx(q.lat,q.lon,Z));signs=limitChanges();
+  let a0=90,a1=-90,o0=180,o1=-180;for(const q of cur.P){a0=Math.min(a0,q.lat);a1=Math.max(a1,q.lat);o0=Math.min(o0,q.lon);o1=Math.max(o1,q.lon);}
+  visCams=[];CAMS.forEach((c,ci)=>{if(c[0]>a0-.01&&c[0]<a1+.01&&c[1]>o0-.015&&c[1]<o1+.015)visCams.push({ci,p:mercPx(c[0],c[1],Z)});});
+  if(refit)fit();else drawMap();}
 function limitChanges(){const P=cur.P,out=[];let c=null,run=0,cand=null,ci=0;
   for(let i=0;i<P.length;i++){const L=P[i].lim;if(L==null)continue;if(c==null){c=L;out.push(i);continue;}
     if(L!==c){if(cand===L)run++;else{cand=L;run=1;ci=i;}if(run>=3){c=L;out.push(ci);cand=null;run=0;}}else{cand=null;run=0;}}return out;}
@@ -648,6 +702,14 @@ function drawMap(){
   const P=cur.P;
   if(selected){x.strokeStyle=css("--fg");x.globalAlpha=.25;x.lineWidth=bw+10;x.beginPath();for(let i=selected.a;i<=selected.b;i++){const [a,b]=S(xy[i]);i===selected.a?x.moveTo(a,b):x.lineTo(a,b);}x.stroke();x.globalAlpha=1;}
   x.lineWidth=3.5;for(let i=1;i<P.length;i++){const [a,b]=S(xy[i-1]),[c,d]=S(xy[i]);x.strokeStyle=stColor(P[i].st);x.beginPath();x.moveTo(a,b);x.lineTo(c,d);x.stroke();}
+  // speed cameras: passed ones bigger, the tapped one ringed
+  const passed=new Set(cur.cams.flatMap(p=>p.group));
+  for(const v of visCams){const [a,b]=S(v.p);if(a<-20||b<-20||a>r.width+20||b>r.height+20)continue;
+    const sz=passed.has(v.ci)?17:12,h=sz/2;
+    x.fillStyle=css("--cam");x.strokeStyle="#111";x.lineWidth=1.5;x.beginPath();if(x.roundRect)x.roundRect(a-h,b-h,sz,sz,sz*.25);else x.rect(a-h,b-h,sz,sz);x.fill();x.stroke();
+    x.fillStyle="#111";x.beginPath();x.arc(a,b,sz*.2,0,7);x.fill();
+    if(CAMS[v.ci][2]==="a"){x.font=`700 ${Math.round(sz*.55)}px ${css("--f-body")}`;x.textAlign="center";x.textBaseline="middle";x.lineWidth=3;x.strokeStyle=css("--map-bg");x.strokeText("AVG",a,b+sz);x.fillStyle=css("--fg");x.fillText("AVG",a,b+sz);}}
+  const hc=visCams.find(v=>v.ci===hoverCam);if(hc){const [a,b]=S(hc.p);x.strokeStyle=css("--fg");x.lineWidth=2.5;x.beginPath();x.arc(a,b,16,0,7);x.stroke();}
   const rad=Math.max(11,Math.min(15,12*Math.sqrt(view.s)));let last=null;
   for(const i of signs){const [a,b]=S(xy[i]);if(last&&Math.hypot(a-last[0],b-last[1])<rad*2.6)continue;last=[a,b];const ox=a+rad+4,oy=b-rad-4;
     x.strokeStyle=css("--fg");x.lineWidth=1;x.beginPath();x.moveTo(a,b);x.lineTo(ox,oy);x.stroke();
@@ -657,7 +719,7 @@ function drawMap(){
     x.font=`700 12px ${css("--f-body")}`;const tw=x.measureText(label).width;const right=a+9+tw>r.width-56;const lx=right?a-9:a+9;
     x.textAlign=right?"right":"left";x.textBaseline="alphabetic";x.lineWidth=3;x.strokeStyle=css("--surface");x.strokeText(label,lx,b+18);x.fillStyle=css("--fg");x.fillText(label,lx,b+18);};
   dot(0,cur.from||"Start");dot(P.length-1,cur.to||"End");
-  if(hoverIdx!=null){const [a,b]=S(xy[hoverIdx]);x.fillStyle=css("--fg");x.beginPath();x.arc(a,b,7,0,7);x.fill();x.fillStyle=css("--surface");x.beginPath();x.arc(a,b,3,0,7);x.fill();}
+  if(hoverIdx!=null&&hoverCam==null){const [a,b]=S(xy[hoverIdx]);x.fillStyle=css("--fg");x.beginPath();x.arc(a,b,7,0,7);x.fill();x.fillStyle=css("--surface");x.beginPath();x.arc(a,b,3,0,7);x.fill();}
 }
 const ptrs=new Map();let pinch=null,moved=false;
 box.addEventListener("pointerdown",e=>{if(e.target.closest(".mapctl"))return;box.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);moved=false;box.classList.add("dragging");
@@ -666,13 +728,21 @@ box.addEventListener("pointermove",e=>{if(!ptrs.has(e.pointerId))return;const p=
   if(ptrs.size===2&&pinch){const [a,b]=[...ptrs.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]);const r=box.getBoundingClientRect();zoomAt(d/pinch.d,(a[0]+b[0])/2-r.left,(a[1]+b[1])/2-r.top);pinch.d=d;moved=true;return;}
   if(Math.abs(dx)+Math.abs(dy)>0){view.x+=dx;view.y+=dy;if(Math.abs(dx)+Math.abs(dy)>2)moved=true;drawMap();}});
 const up=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(!ptrs.size)box.classList.remove("dragging");
-  if(!moved&&e.type==="pointerup"&&cur&&!e.target.closest(".mapctl")){const r=box.getBoundingClientRect();let best=null,bd=24;xy.forEach((p,i)=>{const [a,b]=S(p);const d=Math.hypot(a-(e.clientX-r.left),b-(e.clientY-r.top));if(d<bd){bd=d;best=i;}});setHover(best);}};
+  if(!moved&&e.type==="pointerup"&&cur&&!e.target.closest(".mapctl")){const r=box.getBoundingClientRect();
+    let bc=null,bcd=18;for(const v of visCams){const [a,b]=S(v.p);const d=Math.hypot(a-(e.clientX-r.left),b-(e.clientY-r.top));if(d<bcd){bcd=d;bc=v.ci;}}
+    if(bc!=null){setCam(bc);return;}
+    let best=null,bd=24;xy.forEach((p,i)=>{const [a,b]=S(p);const d=Math.hypot(a-(e.clientX-r.left),b-(e.clientY-r.top));if(d<bd){bd=d;best=i;}});setHover(best);}};
 box.addEventListener("pointerup",up);box.addEventListener("pointercancel",up);
 box.addEventListener("wheel",e=>{e.preventDefault();const r=box.getBoundingClientRect();zoomAt(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top);},{passive:false});
 $("zin").addEventListener("click",()=>{const r=box.getBoundingClientRect();zoomAt(1.4,r.width/2,r.height/2);});
 $("zout").addEventListener("click",()=>{const r=box.getBoundingClientRect();zoomAt(1/1.4,r.width/2,r.height/2);});
 $("zfit").addEventListener("click",()=>{selected=null;fit();drawChart();renderControls();});
-function setHover(i){hoverIdx=i;const ro=$("readout");
+function setCam(ci){const c=CAMS[ci];const p=cur.cams.find(x=>x.group.includes(ci));hoverCam=ci;hoverIdx=p?p.i:null;const ro=$("readout");ro.hidden=false;ro.textContent="";
+  const a=document.createElement("div");const st=document.createElement("strong");st.textContent=camKind(c)+(c[3]?` · ${c[3]} mph`:"");a.append(st);
+  const b=document.createElement("div");b.className="hint";
+  b.textContent=(c[4]?c[4]+" · ":"")+(p?`You passed at ${p.mph.toFixed(1)} mph (${hms(cur.P[p.i].t)})`:"Not on this drive's route")+` · from ${c[5]==="tfl"?"TfL":c[5]==="both"?"OpenStreetMap and TfL":"OpenStreetMap"}`;
+  ro.append(a,b);drawMap();drawChart();}
+function setHover(i){hoverIdx=i;hoverCam=null;const ro=$("readout");
   if(i==null)ro.hidden=true;else{const q=cur.P[i];ro.hidden=false;ro.textContent="";
     const a=document.createElement("div");a.innerHTML=`<span class="num">${hms(q.t)}</span> · <strong class="num">${q.mph.toFixed(1)} mph</strong>${q.lim?` in a ${q.lim}`:""}`;
     const b=document.createElement("div");b.className="hint";b.textContent=q.src==="you"?`Limit you set · threshold ${thr(q.lim)}`:q.r!=null?`${ROADS[q.r].name} · threshold ${thr(q.lim)}`:"Limit not known here";ro.append(a,b);}
@@ -693,6 +763,9 @@ function drawChart(){
   if(selA!=null){x.strokeStyle=css("--fg");x.setLineDash([2,3]);x.beginPath();x.moveTo(X(P[selA].t),T);x.lineTo(X(P[selA].t),h-B);x.stroke();x.setLineDash([]);}
   const stepLine=(fn,color,dash,lw)=>{x.strokeStyle=color;x.setLineDash(dash);x.lineWidth=lw;x.beginPath();let prev=null;
     P.forEach(p=>{const xx=X(p.t);if(p.lim==null){prev=null;return;}const v=fn(p.lim);const yy=Y(v);if(prev==null)x.moveTo(xx,yy);else{if(prev!==v)x.lineTo(xx,Y(prev));x.lineTo(xx,yy);}prev=v;});x.stroke();x.setLineDash([]);};
+  for(const p of cur.cams){const xx=X(P[p.i].t);x.strokeStyle=css("--muted");x.globalAlpha=p.group.includes(hoverCam)?1:.55;x.lineWidth=1;x.beginPath();x.moveTo(xx+.5,T);x.lineTo(xx+.5,h-B);x.stroke();x.globalAlpha=1;
+    x.fillStyle=css("--cam");x.strokeStyle="#111";x.lineWidth=1.2;x.beginPath();if(x.roundRect)x.roundRect(xx-5,T-15,10,10,2.5);else x.rect(xx-5,T-15,10,10);x.fill();x.stroke();
+    x.fillStyle="#111";x.beginPath();x.arc(xx,T-10,2,0,7);x.fill();}
   stepLine(l=>l,css("--fg"),[],1.5);stepLine(thr,css("--bad"),[4,4],1);
   x.lineWidth=2;for(let i=1;i<P.length;i++){x.strokeStyle=stColor(P[i].st);x.beginPath();x.moveTo(X(P[i-1].t),Y(P[i-1].mph));x.lineTo(X(P[i].t),Y(P[i].mph));x.stroke();}
   if(hoverIdx!=null){const xx=X(P[hoverIdx].t);x.strokeStyle=css("--fg");x.setLineDash([2,3]);x.beginPath();x.moveTo(xx,T);x.lineTo(xx,h-B);x.stroke();x.setLineDash([]);}
@@ -726,8 +799,10 @@ new MutationObserver(redraw).observe(document.documentElement,{attributes:true,a
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(redraw);
 (async()=>{
   ["limitlog.drives","limitlog.marks","limitlog.last","limitlog.trip","limitlog.default","limitlog.cells"].forEach(k=>store.del(k));
-  try{const r=await fetch("limits/roads.json");if(r.ok){FILE_ROADS=(await r.json()).roads||[];}}catch(e){}
-  indexRoads();
+  await Promise.all([
+    fetch("limits/roads.json").then(r=>r.ok?r.json():null).then(d=>{if(d)FILE_ROADS=d.roads||[];}).catch(()=>{}),
+    fetch("cameras/cameras.json").then(r=>r.ok?r.json():null).then(d=>{if(d)CAMS=d.cameras||[];}).catch(()=>{})]);
+  indexRoads();indexCams();
   if(loadSaved())rebuild(store.get("limitlog.last",null));else{loadExample();}
   if(cloud){const before=raws.length,wasEx=isExample;await cloudSync();if(!isExample&&(wasEx||raws.length!==before))rebuild(store.get("limitlog.last",null));else{renderTrips();if(cur)renderSummary();}}
 })();
