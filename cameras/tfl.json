@@ -1,0 +1,9 @@
+{
+  "source": "TfL safety camera locations, December 2019 (FOI-2594-1920), Open Government Licence. Converted from OS grid references.",
+  "cameras": [
+    {"lat": 51.537926, "lon": -0.176119, "name": "A41 Finchley Road by Queen's Grove", "dir": "Both directions", "type": "fixed"},
+    {"lat": 51.547365, "lon": -0.180025, "name": "A41 Finchley Road by Netherhall Gardens", "dir": "Both directions", "type": "fixed"},
+    {"lat": 51.555151, "lon": -0.192741, "name": "A41 Finchley Road by Parsifal Road", "dir": "Northbound", "type": "fixed"},
+    {"lat": 51.555167, "lon": -0.192552, "name": "A41 Finchley Road by Parsifal Road", "dir": "Southbound", "type": "fixed"}
+  ]
+}
