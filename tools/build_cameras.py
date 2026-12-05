@@ -22,6 +22,7 @@ import math
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -72,8 +73,21 @@ def parse_maxspeed(v):
     return 0
 
 
-def fetch_osm():
+def fetch_osm(rounds=4):
+    """Try each server in turn; if all fail, wait (1, 2, then 4 minutes) and go round again."""
     errors = []
+    for attempt in range(rounds):
+        if attempt:
+            wait = 60 * 2 ** (attempt - 1)
+            print(f"All Overpass servers failed, retrying in {wait} s", flush=True)
+            time.sleep(wait)
+        data = fetch_round(errors)
+        if data is not None:
+            return data
+    raise SystemExit("Every Overpass server failed:\n  " + "\n  ".join(errors))
+
+
+def fetch_round(errors):
     for url in OVERPASS:
         try:
             body = urllib.parse.urlencode({"data": QUERY}).encode()
@@ -96,7 +110,7 @@ def fetch_osm():
             errors.append(f"{url}: HTTP {e.code}: {' '.join(text.split())[:300]}")
         except Exception as e:  # try the next mirror
             errors.append(f"{url}: {e}")
-    raise SystemExit("Every Overpass server failed:\n  " + "\n  ".join(errors))
+    return None
 
 
 def osm_cameras(data):
