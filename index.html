@@ -737,7 +737,7 @@ $("zfit").addEventListener("click",()=>{selected=null;fit();drawChart();renderCo
 function setCam(ci){const c=CAMS[ci];const p=cur.cams.find(x=>x.c===ci);hoverCam=ci;hoverIdx=p?p.i:null;const ro=$("readout");ro.hidden=false;ro.textContent="";
   const a=document.createElement("div");const st=document.createElement("strong");st.textContent=camKind(c)+(c[3]?` · ${c[3]} mph`:"");a.append(st);
   const b=document.createElement("div");b.className="hint";
-  b.textContent=(c[4]?c[4]+" · ":"")+(p?`You passed at ${p.mph.toFixed(1)} mph (${hms(cur.P[p.i].t)})`:"Not on this drive's route")+` · from ${c[5]==="tfl"?"TfL":"OpenStreetMap"}`;
+  b.textContent=(c[4]?c[4]+" · ":"")+(p?`You passed at ${p.mph.toFixed(1)} mph (${hms(cur.P[p.i].t)})`:"Not on this drive's route")+` · from ${c[5]==="tfl"?"TfL":c[5]==="both"?"OpenStreetMap and TfL":"OpenStreetMap"}`;
   ro.append(a,b);drawMap();drawChart();}
 function setHover(i){hoverIdx=i;hoverCam=null;const ro=$("readout");
   if(i==null)ro.hidden=true;else{const q=cur.P[i];ro.hidden=false;ro.textContent="";

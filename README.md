@@ -88,7 +88,7 @@ Then open http://localhost:8000. Opening `index.html` directly from disk won't l
 
 `cameras/cameras.json` is rebuilt every Monday by `.github/workflows/cameras.yml`, which runs `tools/build_cameras.py` on GitHub Actions. The script fetches UK cameras from OpenStreetMap's Overpass API (`highway=speed_camera` nodes and the devices of `enforcement` relations), merges in `cameras/tfl.json`, commits the file if it changed, and redeploys the site. You can also run it from the repository's **Actions** tab with **Run workflow**.
 
-To add a camera from an official list, add it to `cameras/tfl.json` with its source. Each camera in the built file is `[lat, lon, type, limit, label, source]`, where `type` is `f` (fixed) or `a` (average speed) and `limit` is 0 when unknown.
+To add a camera from an official list, add it to `cameras/tfl.json` with its source. Each camera in the built file is `[lat, lon, type, limit, label, source]`, where `type` is `f` (fixed) or `a` (average speed), `limit` is 0 when unknown, and `source` is `osm`, `tfl` or `both`. A TfL site within 60 m of OpenStreetMap cameras gives them its name and keeps their positions.
 
 ## Privacy
 

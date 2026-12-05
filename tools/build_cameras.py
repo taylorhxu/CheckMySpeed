@@ -149,22 +149,26 @@ def main():
     with open(TFL) as f:
         tfl = json.load(f)["cameras"]
 
+    # A TfL site within 60 m of OpenStreetMap cameras names them (OpenStreetMap positions are
+    # usually more exact). A TfL site with no OpenStreetMap camera nearby is kept as it is.
     out = []
+    named = {}
     for c in tfl:
-        near = [o for o in osm if hav(c["lat"], c["lon"], o["lat"], o["lon"]) < 30]
-        lim = next((o["limit"] for o in near if o["limit"]), 0)
         label = c["name"] + (f" ({c['dir']})" if c.get("dir") else "")
-        out.append([round(c["lat"], 6), round(c["lon"], 6), "a" if c["type"] == "average" else "f", lim, label, "tfl"])
-    for o in osm:
-        if any(hav(o["lat"], o["lon"], t[0], t[1]) < 30 for t in out if t[5] == "tfl"):
-            continue
+        near = [i for i, o in enumerate(osm) if hav(c["lat"], c["lon"], o["lat"], o["lon"]) < 60]
+        if near:
+            for i in near:
+                named.setdefault(i, label)
+        else:
+            out.append([round(c["lat"], 6), round(c["lon"], 6), "a" if c["type"] == "average" else "f", 0, label, "tfl"])
+    for i, o in enumerate(osm):
         out.append([round(o["lat"], 6), round(o["lon"], 6), "a" if o["type"] == "average" else "f",
-                    o["limit"], o["name"], "osm"])
+                    o["limit"], named.get(i) or o["name"], "both" if i in named else "osm"])
     out.sort(key=lambda c: (c[0], c[1]))
 
     doc = {
         "updated": dt.date.today().isoformat(),
-        "format": "[lat, lon, type (f = fixed, a = average speed), limit in mph (0 = unknown), label, source]",
+        "format": "[lat, lon, type (f = fixed, a = average speed), limit in mph (0 = unknown), label, source (osm, tfl, or both)]",
         "sources": {
             "osm": "OpenStreetMap contributors, ODbL",
             "tfl": "TfL safety camera locations, December 2019 (FOI-2594-1920), Open Government Licence",
@@ -175,8 +179,9 @@ def main():
     with open(OUT, "w") as f:
         json.dump(doc, f, separators=(",", ":"), ensure_ascii=False)
         f.write("\n")
-    print(f"{len(out)} cameras ({sum(1 for c in out if c[5] == 'osm')} from OpenStreetMap, "
-          f"{sum(1 for c in out if c[5] == 'tfl')} from TfL) written to {os.path.relpath(OUT, ROOT)}")
+    print(f"{len(out)} cameras ({sum(1 for c in out if c[5] != 'tfl')} from OpenStreetMap, "
+          f"{sum(1 for c in out if c[5] == 'both')} of them named from TfL's list, "
+          f"{sum(1 for c in out if c[5] == 'tfl')} from TfL only) written to {os.path.relpath(OUT, ROOT)}")
 
 
 if __name__ == "__main__":
