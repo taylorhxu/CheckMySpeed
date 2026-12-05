@@ -346,7 +346,10 @@ function camPasses(P){
         for(const ci of list){const c=CAMS[ci];const ax=a.lon*KX,ay=a.lat*KY,dx=b.lon*KX-ax,dy=b.lat*KY-ay,px=c[1]*KX,py=c[0]*KY;
           const L2=dx*dx+dy*dy||1e-9;const t=Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/L2));const d=Math.hypot(px-ax-t*dx,py-ay-t*dy);
           if(d<=CAM_NEAR){const prev=best.get(ci);if(!prev||d<prev.d)best.set(ci,{c:ci,i:t<.5?i-1:i,d});}}}}
-  return [...best.values()].sort((x,y)=>x.i-y.i).map(p=>{const q=P[p.i];const lim=q.lim||CAMS[p.c][3]||null;
+  // a pair of cameras at one site (one each way) counts once
+  const sites=[];for(const p of [...best.values()].sort((x,y)=>x.i-y.i)){const q=sites[sites.length-1];
+    if(q&&p.i-q.i<=3&&hav(CAMS[p.c][0],CAMS[p.c][1],CAMS[q.c][0],CAMS[q.c][1])<100){const g=q.group.concat(p.c);sites[sites.length-1]=p.d<q.d?{...p,group:g}:{...q,group:g};}else sites.push({...p,group:[p.c]});}
+  return sites.map(p=>{const q=P[p.i];const lim=q.lim||CAMS[p.c][3]||null;
     return {...p,mph:q.mph,lim,st:lim?(q.mph>=thr(lim)?"bad":q.mph>lim+.5?"warn":"ok"):null};});
 }
 const camKind=c=>c[2]==="a"?"Average speed camera":"Speed camera";
@@ -700,13 +703,13 @@ function drawMap(){
   if(selected){x.strokeStyle=css("--fg");x.globalAlpha=.25;x.lineWidth=bw+10;x.beginPath();for(let i=selected.a;i<=selected.b;i++){const [a,b]=S(xy[i]);i===selected.a?x.moveTo(a,b):x.lineTo(a,b);}x.stroke();x.globalAlpha=1;}
   x.lineWidth=3.5;for(let i=1;i<P.length;i++){const [a,b]=S(xy[i-1]),[c,d]=S(xy[i]);x.strokeStyle=stColor(P[i].st);x.beginPath();x.moveTo(a,b);x.lineTo(c,d);x.stroke();}
   // speed cameras: passed ones bigger, the tapped one ringed
-  const passed=new Set(cur.cams.map(p=>p.c));
+  const passed=new Set(cur.cams.flatMap(p=>p.group));
   for(const v of visCams){const [a,b]=S(v.p);if(a<-20||b<-20||a>r.width+20||b>r.height+20)continue;
     const sz=passed.has(v.ci)?17:12,h=sz/2;
-    if(hoverCam===v.ci){x.strokeStyle=css("--fg");x.lineWidth=2.5;x.beginPath();x.arc(a,b,sz*.95,0,7);x.stroke();}
     x.fillStyle=css("--cam");x.strokeStyle="#111";x.lineWidth=1.5;x.beginPath();if(x.roundRect)x.roundRect(a-h,b-h,sz,sz,sz*.25);else x.rect(a-h,b-h,sz,sz);x.fill();x.stroke();
     x.fillStyle="#111";x.beginPath();x.arc(a,b,sz*.2,0,7);x.fill();
     if(CAMS[v.ci][2]==="a"){x.font=`700 ${Math.round(sz*.55)}px ${css("--f-body")}`;x.textAlign="center";x.textBaseline="middle";x.lineWidth=3;x.strokeStyle=css("--map-bg");x.strokeText("AVG",a,b+sz);x.fillStyle=css("--fg");x.fillText("AVG",a,b+sz);}}
+  const hc=visCams.find(v=>v.ci===hoverCam);if(hc){const [a,b]=S(hc.p);x.strokeStyle=css("--fg");x.lineWidth=2.5;x.beginPath();x.arc(a,b,16,0,7);x.stroke();}
   const rad=Math.max(11,Math.min(15,12*Math.sqrt(view.s)));let last=null;
   for(const i of signs){const [a,b]=S(xy[i]);if(last&&Math.hypot(a-last[0],b-last[1])<rad*2.6)continue;last=[a,b];const ox=a+rad+4,oy=b-rad-4;
     x.strokeStyle=css("--fg");x.lineWidth=1;x.beginPath();x.moveTo(a,b);x.lineTo(ox,oy);x.stroke();
@@ -716,7 +719,7 @@ function drawMap(){
     x.font=`700 12px ${css("--f-body")}`;const tw=x.measureText(label).width;const right=a+9+tw>r.width-56;const lx=right?a-9:a+9;
     x.textAlign=right?"right":"left";x.textBaseline="alphabetic";x.lineWidth=3;x.strokeStyle=css("--surface");x.strokeText(label,lx,b+18);x.fillStyle=css("--fg");x.fillText(label,lx,b+18);};
   dot(0,cur.from||"Start");dot(P.length-1,cur.to||"End");
-  if(hoverIdx!=null){const [a,b]=S(xy[hoverIdx]);x.fillStyle=css("--fg");x.beginPath();x.arc(a,b,7,0,7);x.fill();x.fillStyle=css("--surface");x.beginPath();x.arc(a,b,3,0,7);x.fill();}
+  if(hoverIdx!=null&&hoverCam==null){const [a,b]=S(xy[hoverIdx]);x.fillStyle=css("--fg");x.beginPath();x.arc(a,b,7,0,7);x.fill();x.fillStyle=css("--surface");x.beginPath();x.arc(a,b,3,0,7);x.fill();}
 }
 const ptrs=new Map();let pinch=null,moved=false;
 box.addEventListener("pointerdown",e=>{if(e.target.closest(".mapctl"))return;box.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);moved=false;box.classList.add("dragging");
@@ -734,7 +737,7 @@ box.addEventListener("wheel",e=>{e.preventDefault();const r=box.getBoundingClien
 $("zin").addEventListener("click",()=>{const r=box.getBoundingClientRect();zoomAt(1.4,r.width/2,r.height/2);});
 $("zout").addEventListener("click",()=>{const r=box.getBoundingClientRect();zoomAt(1/1.4,r.width/2,r.height/2);});
 $("zfit").addEventListener("click",()=>{selected=null;fit();drawChart();renderControls();});
-function setCam(ci){const c=CAMS[ci];const p=cur.cams.find(x=>x.c===ci);hoverCam=ci;hoverIdx=p?p.i:null;const ro=$("readout");ro.hidden=false;ro.textContent="";
+function setCam(ci){const c=CAMS[ci];const p=cur.cams.find(x=>x.group.includes(ci));hoverCam=ci;hoverIdx=p?p.i:null;const ro=$("readout");ro.hidden=false;ro.textContent="";
   const a=document.createElement("div");const st=document.createElement("strong");st.textContent=camKind(c)+(c[3]?` · ${c[3]} mph`:"");a.append(st);
   const b=document.createElement("div");b.className="hint";
   b.textContent=(c[4]?c[4]+" · ":"")+(p?`You passed at ${p.mph.toFixed(1)} mph (${hms(cur.P[p.i].t)})`:"Not on this drive's route")+` · from ${c[5]==="tfl"?"TfL":c[5]==="both"?"OpenStreetMap and TfL":"OpenStreetMap"}`;
@@ -760,7 +763,7 @@ function drawChart(){
   if(selA!=null){x.strokeStyle=css("--fg");x.setLineDash([2,3]);x.beginPath();x.moveTo(X(P[selA].t),T);x.lineTo(X(P[selA].t),h-B);x.stroke();x.setLineDash([]);}
   const stepLine=(fn,color,dash,lw)=>{x.strokeStyle=color;x.setLineDash(dash);x.lineWidth=lw;x.beginPath();let prev=null;
     P.forEach(p=>{const xx=X(p.t);if(p.lim==null){prev=null;return;}const v=fn(p.lim);const yy=Y(v);if(prev==null)x.moveTo(xx,yy);else{if(prev!==v)x.lineTo(xx,Y(prev));x.lineTo(xx,yy);}prev=v;});x.stroke();x.setLineDash([]);};
-  for(const p of cur.cams){const xx=X(P[p.i].t);x.strokeStyle=css("--muted");x.globalAlpha=p.c===hoverCam?1:.55;x.lineWidth=1;x.beginPath();x.moveTo(xx+.5,T);x.lineTo(xx+.5,h-B);x.stroke();x.globalAlpha=1;
+  for(const p of cur.cams){const xx=X(P[p.i].t);x.strokeStyle=css("--muted");x.globalAlpha=p.group.includes(hoverCam)?1:.55;x.lineWidth=1;x.beginPath();x.moveTo(xx+.5,T);x.lineTo(xx+.5,h-B);x.stroke();x.globalAlpha=1;
     x.fillStyle=css("--cam");x.strokeStyle="#111";x.lineWidth=1.2;x.beginPath();if(x.roundRect)x.roundRect(xx-5,T-15,10,10,2.5);else x.rect(xx-5,T-15,10,10);x.fill();x.stroke();
     x.fillStyle="#111";x.beginPath();x.arc(xx,T-10,2,0,7);x.fill();}
   stepLine(l=>l,css("--fg"),[],1.5);stepLine(thr,css("--bad"),[4,4],1);
