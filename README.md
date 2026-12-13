@@ -6,7 +6,7 @@ Check My Speed compares your Waze drives with UK speed limits and the Metropolit
 
 Drop in the data export Waze emails you, type its password, and Check My Speed shows every drive on a calendar. For each drive you get a route map with speed-limit signs, a speed-against-limit chart, and a list of any stretches where you went over the limit or reached the threshold.
 
-**Everything runs in your browser, and nothing is saved.** The zip and its password are used only to read your drives in that tab. Nothing is uploaded or stored, and closing the tab removes everything, so you drop the zip in again on each visit.
+**Everything runs in your browser, and your drives are never saved.** The zip and its password are used only to read your drives in that tab. Nothing is uploaded, and closing the tab removes your drives, so you drop the zip in again on each visit. The only thing kept between visits is the speed limits you choose to look up online (see Privacy).
 
 ## Use it
 
