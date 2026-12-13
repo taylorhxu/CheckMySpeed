@@ -97,6 +97,10 @@ To add a camera from an official list, add it to `cameras/tfl.json` with its sou
 - The one exception is **Look up limits online**, and only when you press it. It sends that drive's route outline to `overpass-api.de` (or the `overpass.kumi.systems` mirror if the first is busy). No times, speeds or Waze account details are sent.
 - Roads found by **Look up limits online** (their outline, name and limit) are saved in your browser's IndexedDB on that device, so drives on the same roads fill in by themselves next time without sending anything. Your drives are never saved. A road looked up again gets its limit refreshed, and **Forget saved limits** removes them all.
 
+## Architecture decisions
+
+Design decisions and the reasons behind them are recorded in [`docs/adr`](docs/adr/README.md).
+
 ## Credits
 
 - [zip.js](https://github.com/gildas-lormeau/zip.js) (BSD-3-Clause) is used to open password-protected Waze exports.
