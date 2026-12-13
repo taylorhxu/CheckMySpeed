@@ -5,3 +5,4 @@ Short records of significant design decisions for Check My Speed: the context, t
 | # | Decision | Status | Date |
 |---|---|---|---|
 | [1](0001-store-looked-up-limits-in-indexeddb.md) | Store looked-up speed limits in IndexedDB | Accepted | 2026-12-13 |
+| [2](0002-request-persistent-storage.md) | Ask the browser to keep saved limits | Accepted | 2026-12-13 |

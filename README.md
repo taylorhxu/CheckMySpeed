@@ -95,7 +95,7 @@ To add a camera from an official list, add it to `cameras/tfl.json` with its sou
 - Never commit your Waze export. The `.gitignore` excludes `*.zip` and `*.csv` to help with that.
 - By default the site makes no network requests with your data. It loads only the zip.js library (jsDelivr), Google Fonts, `limits/roads.json` and `cameras/cameras.json`.
 - The one exception is **Look up limits online**, and only when you press it. It sends that drive's route outline to `overpass-api.de` (or the `overpass.kumi.systems` mirror if the first is busy). No times, speeds or Waze account details are sent.
-- Roads found by **Look up limits online** (their outline, name and limit) are saved in your browser's IndexedDB on that device, so drives on the same roads fill in by themselves next time without sending anything. Your drives are never saved. A road looked up again gets its limit refreshed, and **Forget saved limits** removes them all.
+- Roads found by **Look up limits online** (their outline, name and limit) are saved in your browser's IndexedDB on that device, so drives on the same roads fill in by themselves next time without sending anything. Your drives are never saved. A road looked up again gets its limit refreshed, and **Forget saved limits** removes them all. After the first save the site asks the browser to keep this storage (`navigator.storage.persist()`), so Safari's 7-day clean-up and low-space eviction don't remove it. The browser decides whether to agree.
 
 ## Architecture decisions
 
