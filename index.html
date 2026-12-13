@@ -171,7 +171,7 @@ details ul,details ol{padding-left:1.2em;margin:.5em 0 0}
         <p class="status" id="status" role="status"></p>
       </div>
     </div>
-    <p class="privacy" id="privacy">Your file is opened in this browser only and nothing is saved. Your drives disappear when you close this tab, so drop the zip in again next time.</p>
+    <p class="privacy" id="privacy">Your file is opened in this browser only, and your drives aren't saved. They disappear when you close this tab, so drop the zip in again next time. Only speed limits you look up online are kept on this device.</p>
   </section>
 
   <aside class="panel">
@@ -457,7 +457,7 @@ async function cloudSync(){
 }
 function cloudFail(e){cloud=null;setPrivacy();setStatus("Your drives couldn't be saved to your account, so they're kept on this device only.",true);}
 function setPrivacy(){$("privacy").textContent=cloud?"Your file is opened in this browser. Your drives are saved privately to your Claude account, so they're on all your devices. Nobody else who opens this page can see them.":
-  "Your file is opened in this browser only and nothing is saved. Your drives disappear when you close this tab, so drop the zip in again next time.";}
+  "Your file is opened in this browser only, and your drives aren't saved. They disappear when you close this tab, so drop the zip in again next time. Only speed limits you look up online are kept on this device.";}
 async function saveHidden(r){persistLocal();if(cloud){try{await cloudDoc(r.id).update({hidden:!!r.hidden});}catch(e){try{await cloudPut(r);}catch(e2){cloudFail(e2);}}}}
 async function saveMarks(){if(cloud){try{await cloud.col.doc("prefs").set({kind:"prefs",marks});}catch(e){cloudFail(e);}}}
 
