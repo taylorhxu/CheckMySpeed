@@ -523,9 +523,15 @@ const roadDB=(()=>{let dbp=null;
     put:roads=>roads.length?tx("readwrite",st=>{for(const r of roads)st.put(r);}).then(()=>true,()=>false):Promise.resolve(true),
     clear:()=>tx("readwrite",st=>st.clear()).then(()=>true,()=>false)};
 })();
-let savedCount=0;
+let savedCount=0,persisted=false;
+// Ask the browser to keep this site's storage instead of clearing it when space runs low or the site
+// goes unvisited (Safari otherwise clears it after 7 days). The browser decides; asked only after a save.
+async function askPersist(){try{if(!navigator.storage||!navigator.storage.persist)return;
+  persisted=await navigator.storage.persisted()||await navigator.storage.persist();}catch(e){}showSaved();}
+try{navigator.storage&&navigator.storage.persisted&&navigator.storage.persisted().then(v=>{persisted=v;showSaved();},()=>{});}catch(e){}
 function showSaved(){$("savedRow").hidden=!savedCount||isExample;
-  $("savedNote").textContent=`${savedCount} road${savedCount===1?"":"s"} with looked-up limits saved on this device.`;}
+  $("savedNote").textContent=`${savedCount} road${savedCount===1?"":"s"} with looked-up limits saved on this device`+
+    (persisted?", kept until you forget them.":". Your browser may clear them if you don't visit for a while.");}
 async function loadSavedRoads(){const rows=await roadDB.all();
   for(const r of rows){if(!r||!r.geom||osmSeen.has(r.osm))continue;osmSeen.add(r.osm);OSM_ROADS.push(r);}
   savedCount=rows.length;}
@@ -563,7 +569,7 @@ async function lookupOsm(trip){
         if(osmSeen.has(el.id)){const k=OSM_ROADS.findIndex(x=>x.osm===el.id);if(k>=0)OSM_ROADS[k]=road;else OSM_ROADS.push(road);}  // refresh a road already known
         else{osmSeen.add(el.id);OSM_ROADS.push(road);added++;}
         fresh.push(road);}
-      const saved=await roadDB.put(fresh);if(saved)savedCount=(await roadDB.all()).length;
+      const saved=await roadDB.put(fresh);if(saved){savedCount=(await roadDB.all()).length;if(!persisted)askPersist();}
       return {added,saved};
     }catch(e){errs.push(`${new URL(url).host}: ${e&&e.name==="AbortError"?"timed out":(e&&e.message)||"network error"}`);}
   }
