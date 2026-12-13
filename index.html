@@ -197,7 +197,8 @@ details ul,details ol{padding-left:1.2em;margin:.5em 0 0}
       </div>
       <div class="verdict"><span class="dot" id="vDot"></span><p id="vText"></p></div>
       <div class="row"><button class="btn" id="hideBtn" type="button" hidden>Not me driving</button><span class="hidden-note" id="hideNote"></span></div>
-      <div class="row" id="osmRow" hidden><button class="btn" id="osmBtn" type="button">Look up limits online</button><span class="hidden-note" id="osmNote">Sends this drive's route outline, with no times or speeds, to OpenStreetMap's Overpass service to fetch speed limits.</span></div>
+      <div class="row" id="osmRow" hidden><button class="btn" id="osmBtn" type="button">Look up limits online</button><span class="hidden-note" id="osmNote">Sends this drive's route outline, with no times or speeds, to OpenStreetMap's Overpass service to fetch speed limits. The limits it finds are saved on this device, so drives on the same roads fill in by themselves next time.</span></div>
+      <div class="row" id="savedRow" hidden><span class="hidden-note" id="savedNote"></span><button class="btn" id="forgetSaved" type="button">Forget saved limits</button></div>
     </section>
 
     <section class="panel">
@@ -280,6 +281,7 @@ details ul,details ol{padding-left:1.2em;margin:.5em 0 0}
           <li>Waze records times in UTC. They're shown here in UK time.</li>
           <li>Speed camera locations come from OpenStreetMap and TfL's published camera list, refreshed weekly. A camera counts as passed when your route goes within about 35 m of it, whichever way it faces.</li>
           <li>"Look up limits online" fetches limits from OpenStreetMap for one drive at a time. Only the route outline is sent, and only when you press it.</li>
+          <li>Limits you look up are saved in this browser on this device (never online), so your regular routes don't need looking up again. Only the roads and their limits are saved, not your drives. A road looked up again gets its limit refreshed. "Forget saved limits" removes them.</li>
           <li>Limits marked "Checked" come from the legal speed limit order. "Assumed" limits follow local rules, such as Camden's 20 mph on borough roads. Limits you set apply to that spot on all the drives you have open, until you close the tab.</li>
           <li>This is a rough check for peace of mind, not evidence. The signs on the road are what count.</li>
         </ul>
@@ -504,8 +506,35 @@ $("forget").addEventListener("click",()=>{
   b.dataset.armed="";b.textContent="Clear my drives";b.disabled=true;
   (async()=>{let cloudOk=true;
     if(cloud){try{for(const r of raws)await cloudDoc(r.id).delete();await cloud.col.doc("prefs").delete();}catch(e){cloudOk=false;}}
-    store.del("limitlog.drives");store.del("limitlog.marks");store.del("limitlog.last");marks={};OSM_ROADS=[];osmSeen.clear();indexRoads();b.hidden=true;b.disabled=false;selDate=null;
+    store.del("limitlog.drives");store.del("limitlog.marks");store.del("limitlog.last");marks={};b.hidden=true;b.disabled=false;selDate=null;
     loadExample();setStatus(cloudOk?"Your drives have been cleared from this page.":"Removed from this device, but some couldn't be removed from your account. Try again.",!cloudOk);})();});
+
+// ---------------- saved OpenStreetMap limits (IndexedDB, this device only) ----------------
+// Roads found by "Look up limits online" are kept here so regular routes don't need looking up again.
+// Only road outlines and limits are stored, never drives. Every call fails quietly (private mode, blocked storage).
+const roadDB=(()=>{let dbp=null;
+  const open=()=>dbp||(dbp=new Promise((res,rej)=>{try{const r=indexedDB.open("checkmyspeed",1);
+    r.onupgradeneeded=()=>{const db=r.result;if(!db.objectStoreNames.contains("osmRoads"))db.createObjectStore("osmRoads",{keyPath:"osm"});};
+    r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);r.onblocked=()=>rej(new Error("blocked"));}catch(e){rej(e);}}));
+  const tx=async(mode,fn)=>{const db=await open();return new Promise((res,rej)=>{const t=db.transaction("osmRoads",mode);const out=fn(t.objectStore("osmRoads"));
+    t.oncomplete=()=>res(out&&"result" in out?out.result:undefined);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});};
+  return {
+    all:()=>tx("readonly",st=>st.getAll()).catch(()=>[]),
+    put:roads=>roads.length?tx("readwrite",st=>{for(const r of roads)st.put(r);}).then(()=>true,()=>false):Promise.resolve(true),
+    clear:()=>tx("readwrite",st=>st.clear()).then(()=>true,()=>false)};
+})();
+let savedCount=0;
+function showSaved(){$("savedRow").hidden=!savedCount||isExample;
+  $("savedNote").textContent=`${savedCount} road${savedCount===1?"":"s"} with looked-up limits saved on this device.`;}
+async function loadSavedRoads(){const rows=await roadDB.all();
+  for(const r of rows){if(!r||!r.geom||osmSeen.has(r.osm))continue;osmSeen.add(r.osm);OSM_ROADS.push(r);}
+  savedCount=rows.length;}
+$("forgetSaved").addEventListener("click",async()=>{
+  const b=$("forgetSaved");if(b.dataset.armed!=="1"){b.dataset.armed="1";b.textContent="Tap again to forget";setTimeout(()=>{b.dataset.armed="";b.textContent="Forget saved limits";},4000);return;}
+  b.dataset.armed="";b.textContent="Forget saved limits";
+  const ok=await roadDB.clear();if(!ok){$("savedNote").textContent="Couldn't remove the saved limits. Try again.";return;}
+  OSM_ROADS=[];osmSeen.clear();savedCount=0;indexRoads();if(cur)rebuild(cur.id);showSaved();
+  setStatus("Saved limits removed from this device. Drives now use only the built-in limits until you look them up again.");});
 
 // ---------------- OpenStreetMap lookup (opt-in, per drive) ----------------
 const OVERPASS=["https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter","https://overpass.kumi.systems/api/interpreter"];
@@ -526,23 +555,27 @@ async function lookupOsm(trip){
     try{const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),60000);
       const r=await fetch(url,{method:"POST",body:new URLSearchParams({data:q}),signal:ctl.signal});clearTimeout(to);
       if(!r.ok){const t=(await r.text().catch(()=>"")).replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim().slice(0,140);errs.push(`${new URL(url).host}: HTTP ${r.status}${t?" ("+t+")":""}`);continue;}
-      const d=await r.json();let added=0;
-      for(const el of d.elements||[]){if(el.type!=="way"||!el.geometry||osmSeen.has(el.id))continue;const tg=el.tags||{};
-        const lim=parseMaxspeed(tg.maxspeed),fwd=parseMaxspeed(tg["maxspeed:forward"]),bwd=parseMaxspeed(tg["maxspeed:backward"]);if(!lim&&!fwd&&!bwd)continue;
-        osmSeen.add(el.id);added++;
-        OSM_ROADS.push({name:tg.name||tg.ref||"Unnamed road",ref:tg.name&&tg.ref?tg.ref:"",limit:lim||fwd||bwd,fwd,bwd,kind:"osm",source:"OpenStreetMap",osm:el.id,geom:el.geometry.map(g=>[g.lat,g.lon])});}
+      const d=await r.json();let added=0;const fresh=[],now=Date.now();
       if(!(d.elements||[]).length&&d.remark){errs.push(`${new URL(url).host}: ${String(d.remark).slice(0,140)}`);continue;}
-      return added;
+      for(const el of d.elements||[]){if(el.type!=="way"||!el.geometry)continue;const tg=el.tags||{};
+        const lim=parseMaxspeed(tg.maxspeed),fwd=parseMaxspeed(tg["maxspeed:forward"]),bwd=parseMaxspeed(tg["maxspeed:backward"]);if(!lim&&!fwd&&!bwd)continue;
+        const road={name:tg.name||tg.ref||"Unnamed road",ref:tg.name&&tg.ref?tg.ref:"",limit:lim||fwd||bwd,fwd,bwd,kind:"osm",source:"OpenStreetMap",osm:el.id,saved:now,geom:el.geometry.map(g=>[g.lat,g.lon])};
+        if(osmSeen.has(el.id)){const k=OSM_ROADS.findIndex(x=>x.osm===el.id);if(k>=0)OSM_ROADS[k]=road;else OSM_ROADS.push(road);}  // refresh a road already known
+        else{osmSeen.add(el.id);OSM_ROADS.push(road);added++;}
+        fresh.push(road);}
+      const saved=await roadDB.put(fresh);if(saved)savedCount=(await roadDB.all()).length;
+      return {added,saved};
     }catch(e){errs.push(`${new URL(url).host}: ${e&&e.name==="AbortError"?"timed out":(e&&e.message)||"network error"}`);}
   }
   const err=new Error("failed");err.detail=errs.join("; ");throw err;
 }
 $("osmBtn").addEventListener("click",async()=>{
   if(!cur||isExample)return;const b=$("osmBtn"),note=$("osmNote");b.disabled=true;b.textContent="Looking up…";
-  try{const before=cur.known;const added=await lookupOsm(raws.find(r=>r.id===cur.id)||cur);indexRoads();rebuild(cur.id);
+  try{const before=cur.known;const {added,saved}=await lookupOsm(raws.find(r=>r.id===cur.id)||cur);indexRoads();rebuild(cur.id);showSaved();
     const gain=Math.round((cur.known-before)*100);
-    note.textContent=added?`Added ${added} road${added>1?"s":""} from OpenStreetMap.${gain>0?` The limit is now known for ${gain}% more of this drive.`:""} Other drives on the same roads use them too.`:
-      "OpenStreetMap has no speed limits recorded for the remaining roads on this drive. You can set them on the chart below.";}
+    note.textContent=(added?`Added ${added} road${added>1?"s":""} from OpenStreetMap.${gain>0?` The limit is now known for ${gain}% more of this drive.`:""} Other drives on the same roads use them too.`:
+      "OpenStreetMap has no speed limits recorded for the remaining roads on this drive. You can set them on the chart below.")+
+      (saved?" Saved on this device for next time.":" They couldn't be saved on this device (your browser may be blocking storage), so they'll last until you close the tab.");}
   catch(e){note.textContent="The OpenStreetMap service didn't answer. It's sometimes busy, so try again in a minute."+(e&&e.detail?` (Details: ${e.detail})`:"");}
   b.disabled=false;b.textContent="Look up limits online";});
 
@@ -631,7 +664,7 @@ function renderSummary(){
   if(isExample)txt+=" This is a made-up example. Add your Waze data above to see your own drives.";
   if(t.hidden){col="--trace";txt="You marked this as not you driving, so it's left out of your drives. "+txt;}
   $("vDot").style.background=`var(${col})`;$("vText").textContent=txt;
-  $("hideBtn").hidden=isExample;$("osmRow").hidden=isExample||t.known>.995;$("hideBtn").textContent=t.hidden?"This was me driving":"Not me driving";
+  $("hideBtn").hidden=isExample;$("osmRow").hidden=isExample||t.known>.995;showSaved();$("hideBtn").textContent=t.hidden?"This was me driving":"Not me driving";
   $("hideNote").textContent=t.hidden?"":"For bus rides, taxis or walks Waze recorded.";
   // stretches
   const list=$("list");list.textContent="";
@@ -801,7 +834,8 @@ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(redraw);
   ["limitlog.drives","limitlog.marks","limitlog.last","limitlog.trip","limitlog.default","limitlog.cells"].forEach(k=>store.del(k));
   await Promise.all([
     fetch("limits/roads.json").then(r=>r.ok?r.json():null).then(d=>{if(d)FILE_ROADS=d.roads||[];}).catch(()=>{}),
-    fetch("cameras/cameras.json").then(r=>r.ok?r.json():null).then(d=>{if(d)CAMS=d.cameras||[];}).catch(()=>{})]);
+    fetch("cameras/cameras.json").then(r=>r.ok?r.json():null).then(d=>{if(d)CAMS=d.cameras||[];}).catch(()=>{}),
+    loadSavedRoads()]);
   indexRoads();indexCams();
   if(loadSaved())rebuild(store.get("limitlog.last",null));else{loadExample();}
   if(cloud){const before=raws.length,wasEx=isExample;await cloudSync();if(!isExample&&(wasEx||raws.length!==before))rebuild(store.get("limitlog.last",null));else{renderTrips();if(cur)renderSummary();}}
